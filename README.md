@@ -12,14 +12,19 @@ NightShift AI is a safety-first Node.js (CommonJS) autonomous tech-debt maintena
 | Stage 5: Tirion headless execution worker (single-flight, sandboxed flags, env allowlist) | Implemented & offline tested |
 | Stage 6: Verification runner (test runner, SHA-256 workspace digest, freshness/QG/`FIXED` checks) | Implemented & offline tested |
 | Stage 7: State machine + host workflow coordinator + Morning Report | Implemented & offline tested |
+| CLI Entry Point (`index.js`): read-only preflight, live runner, reserved-file guard | Implemented & offline tested |
 | Documentation, `.gitignore`, SonarQube Cloud template, submission kit | Prepared |
-| Live SonarQube Cloud scan & Quality Gate | Pending user credentials & repo publish |
-| Live Tirion coding task & live LLM provider run | Pending user auth & approved target repo |
+| Public GitHub repository & SonarQube Cloud project analysis | Connected (`main`, commit `e459042`, Automatic Analysis ON) |
+| Live SonarQube Cloud authentication & project access | Verified read-only (`valid: true`, Quality Gate `NONE` — not yet `OK`) |
+| Live SonarQube Cloud `fetchAllIssues()` compatibility | Resolved via separate read-only `src/agents/sonarqube-cloud-adapter.js` (`sonarqube-client.js` untouched) |
+| Live Omega `AnthropicMessagesProvider` call | Blocked: configured `https://freemodel.in` token hit HTTP `402` quota limit |
+| Live Tirion CLI & Windows sandbox | Verified ready (`tirion 0.5.0.983+a793bae22837`, `github-copilot` OAuth OK, sandbox OK) |
 | Genuine ≥ 6-hour unattended run & pull-the-plug recovery evidence | Pending live execution |
-| Public GitHub push, demo video, feedback forms & submission | Pending user approval/action |
+| Demo video, feedback forms & hackathon submission | Pending user approval/action |
 
 ## Project Structure
 
+- `index.js` — CLI entry point (`--preflight` read-only default, `--live` opt-in with lockfile & reserved-file guard, `--probe-omega`, `--json`)
 - `src/utils/checkpoint.js` — Atomic JSON checkpoint read/write (`fsyncSync`, unique temp files, cleanup on error)
 - `src/utils/jsonl-logger.js` — Append-only JSONL logger confined to `runs/` with enforced ISO `ts`
 - `src/workflow/task-state.js` — Durable task state (`completed: string[]`, `active: Record<string, object>`)
@@ -28,6 +33,7 @@ NightShift AI is a safety-first Node.js (CommonJS) autonomous tech-debt maintena
 - `src/workflow/verification-runner.js` — Stage 6 deterministic test + SonarQube verification pipeline
 - `src/workflow/night-shift-coordinator.js` — Stage 7 host-controlled coordinator & explicit `approveTaskCompletion()`
 - `src/agents/sonarqube-client.js` — GET-only SonarQube Web API client (`redirect: 'error'`, strict endpoint allowlist, secret redaction)
+- `src/agents/sonarqube-cloud-adapter.js` — Separate HTTPS-only SonarCloud `components` → `componentKeys` compatibility wrapper for `GET /api/issues/search`
 - `src/agents/sonar-scout.js` — Omega agent wrapping read-only SonarQube tools
 - `src/agents/fix-orchestrator.js` — Omega planning agent (zero write tools)
 - `src/agents/tirion-worker.js` — Single-issue headless Tirion worker (`shell: false`, `--prompt -`, `--access workspace`, `--shell-sandbox required`, `--prompt-permission-mode fail-on-ask`)
@@ -43,11 +49,14 @@ NightShift AI is a safety-first Node.js (CommonJS) autonomous tech-debt maintena
 - Git `2.56.1.windows.2`
 - Tirion CLI (`0.5.0.983+a793bae22837` verified at `C:\Users\ANOKHI\AppData\Local\Programs\tirion\tirion.exe`)
 
-## Running Tests
+## Running Tests & Read-Only Preflight
 
 ```powershell
 npm test
+node index.js --preflight --json
 ```
+
+`index.js` defaults to read-only `--preflight` mode and never invokes Tirion or modifies files. Explicit `--live` mode requires all credentials, holds `runs/.nightshift-runner.lock`, refuses to run against protected reserved demonstration files without `--allow-reserved-targets`, and never auto-commits, pushes, or marks tasks `completed`.
 
 All automated tests run offline using Node's built-in test runner (`node --test`), isolated temporary directories, mocked HTTP responses, mocked `ModelProvider`, and mocked `spawn`. Tests never modify `runs/task-state.json`.
 
