@@ -1,0 +1,11 @@
+# SonarQube Cloud configuration template (copy to sonar-project.properties with real values)
+# Do NOT invent or commit tokens in this file. Pass SONARQUBE_TOKEN via environment or CI secrets.
+
+sonar.organization=your-sonarcloud-organization
+sonar.projectKey=your-sonarqube-project-key
+sonar.projectName=NightShift AI
+sonar.sources=src
+sonar.tests=test
+sonar.test.inclusions=test/**/*.test.js
+sonar.exclusions=node_modules/**,runs/**,.tirion/**,.agents/**
+sonar.javascript.lcov.reportPaths=

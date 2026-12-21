@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Secrets and local environment files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Runtime artifacts, checkpoints, encrypted memory, and logs
+runs/*
+!runs/.gitkeep
+*.tmp
+*.log
+
+# Local agent / tool state
+.tirion/
+.agents/
+
+# OS and editor metadata
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
