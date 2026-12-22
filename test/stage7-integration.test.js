@@ -256,6 +256,10 @@ test('full end-to-end shift runs Omega Scout -> Orchestrator -> Tirion -> Verifi
 
 test('restart recovery never automatically reruns interrupted in_progress Tirion task and supports explicit retry authorization', async () => {
   await withTempDir(async (dir) => {
+    const repoTasksFile = path.join(__dirname, '../runs/task-state.json');
+    const repoTasksBefore = fs.existsSync(repoTasksFile)
+      ? require('node:crypto').createHash('sha256').update(fs.readFileSync(repoTasksFile)).digest('hex')
+      : null;
     const runsDir = path.join(dir, 'runs');
     const taskStateFile = path.join(runsDir, 'task-state.json');
     const ws = path.join(dir, 'workspace');
@@ -307,6 +311,9 @@ test('restart recovery never automatically reruns interrupted in_progress Tirion
     assert.equal(retried.status, STATES.HANDOFF_READY);
 
     // Workspace runs/task-state.json remains untouched.
-    assert.equal(fs.existsSync(path.join(__dirname, '../runs/task-state.json')), false);
+    const repoTasksAfter = fs.existsSync(repoTasksFile)
+      ? require('node:crypto').createHash('sha256').update(fs.readFileSync(repoTasksFile)).digest('hex')
+      : null;
+    assert.equal(repoTasksAfter, repoTasksBefore);
   });
 });

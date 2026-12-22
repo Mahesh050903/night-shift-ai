@@ -2,71 +2,68 @@
 
 NightShift AI is a safety-first Node.js (CommonJS) autonomous tech-debt maintenance crew built for the **WeMakeDevs × Sonar × Future AGI Night Shift Hackathon**.
 
-## Current Status
+- **GitHub:** https://github.com/Mahesh050903/night-shift-ai (`main`, public)
+- **SonarCloud:** https://sonarcloud.io/project/overview?id=Mahesh050903_night-shift-ai (`Mahesh050903_night-shift-ai`, public)
+
+## Verified Current Status
 
 | Capability | Status |
 | --- | --- |
-| Stage 2: Atomic checkpoints, JSONL logger, task-state persistence | Implemented & offline tested |
-| Stage 3: Read-only SonarQube client (issues, analyses, Quality Gate, pagination, redaction) | Implemented & offline tested |
-| Stage 4: Omega `Sonar Scout` & `Fix Orchestrator` agents + injectable memory backend | Implemented & offline tested |
-| Stage 5: Tirion headless execution worker (single-flight, sandboxed flags, env allowlist) | Implemented & offline tested |
-| Stage 6: Verification runner (test runner, SHA-256 workspace digest, freshness/QG/`FIXED` checks) | Implemented & offline tested |
-| Stage 7: State machine + host workflow coordinator + Morning Report | Implemented & offline tested |
-| CLI Entry Point (`index.js`): read-only preflight, live runner, reserved-file guard | Implemented & offline tested |
-| Documentation, `.gitignore`, SonarQube Cloud template, submission kit | Prepared |
-| Public GitHub repository & SonarQube Cloud project analysis | Connected (`main`, commit `e459042`, Automatic Analysis ON) |
-| Live SonarQube Cloud authentication & project access | Verified read-only (`valid: true`, Quality Gate `NONE` — not yet `OK`) |
-| Live SonarQube Cloud `fetchAllIssues()` compatibility | Resolved via separate read-only `src/agents/sonarqube-cloud-adapter.js` (`sonarqube-client.js` untouched) |
-| Live Omega `AnthropicMessagesProvider` call | Blocked: configured `https://freemodel.in` token hit HTTP `402` quota limit |
-| Live Tirion CLI & Windows sandbox | Verified ready (`tirion 0.5.0.983+a793bae22837`, `github-copilot` OAuth OK, sandbox OK) |
-| Genuine ≥ 6-hour unattended run & pull-the-plug recovery evidence | Pending live execution |
-| Demo video, feedback forms & hackathon submission | Pending user approval/action |
+| Core infrastructure (`checkpoint.js`, `jsonl-logger.js`, `task-state.js`, `state-machine.js`) | Implemented & tested |
+| Read-only SonarQube client + HTTPS-only SonarCloud adapter (`components` → `componentKeys`) | Verified live (read-only) |
+| Omega agent team (`@future-agi/omega-core`, `omega-sdk`, `omega-memory` @ `1.9.0`; zero `@omega/` scope) | Verified live (`OMEGA_PROVIDER=google`, `gemini-3.5-flash-lite`) |
+| Tirion headless worker (`tirion 0.5.0.983+a793bae22837`, `github-copilot / gpt-4.1`, Windows restricted-token sandbox) | Verified live (isolated `%TEMP%` workspace) |
+| SonarCloud `main` Quality Gate (analysis `ccd6f55a-4b19-4e87-97eb-2808e1f40973` on `5a6d8b4`) | **`OK`** (5/5 New Code conditions pass; `0.7%` duplication) |
+| Bounded six-hour runner (`index.js --shift --isolated-tirion`) | Implemented; `shift6h_1797918873999_152f4d0b` ran `6h 22m 15s` wall-clock / `~4h 28m 12s` active (4 suspend gaps totaling `1h 54m 3s`; **0** real Sonar issues fixed) |
+| Live pull-the-plug checkpoint recovery | Verified (`PID 13340` → `SIGTERM` → `PID 9964` resumed, `13/13` assertions; isolated probes, dead-PID lock cleared) |
+| Demo video (≤ 3:00), feedback forms & portal submission | Pending human action |
+
+See [docs/submission/evidence/RUN_EVIDENCE_SUMMARY.md](docs/submission/evidence/RUN_EVIDENCE_SUMMARY.md) for the complete sanitized evidence package.
 
 ## Project Structure
 
-- `index.js` — CLI entry point (`--preflight` read-only default, `--live` opt-in with lockfile & reserved-file guard, `--probe-omega`, `--json`)
-- `src/utils/checkpoint.js` — Atomic JSON checkpoint read/write (`fsyncSync`, unique temp files, cleanup on error)
-- `src/utils/jsonl-logger.js` — Append-only JSONL logger confined to `runs/` with enforced ISO `ts`
-- `src/workflow/task-state.js` — Durable task state (`completed: string[]`, `active: Record<string, object>`)
-- `src/workflow/state-machine.js` — Validated transitions, explicit retry authorization, JSONL log reconciliation
-- `src/workflow/night-shift-runner.js` — Stage 4 Omega agent runner (defaults to `InMemoryMemoryStore`; encrypted `FileMemoryStore` explicit opt-in)
-- `src/workflow/verification-runner.js` — Stage 6 deterministic test + SonarQube verification pipeline
-- `src/workflow/night-shift-coordinator.js` — Stage 7 host-controlled coordinator & explicit `approveTaskCompletion()`
-- `src/agents/sonarqube-client.js` — GET-only SonarQube Web API client (`redirect: 'error'`, strict endpoint allowlist, secret redaction)
-- `src/agents/sonarqube-cloud-adapter.js` — Separate HTTPS-only SonarCloud `components` → `componentKeys` compatibility wrapper for `GET /api/issues/search`
-- `src/agents/sonar-scout.js` — Omega agent wrapping read-only SonarQube tools
+- `index.js` — CLI entry point (`--preflight` read-only default, `--live`, `--shift` bounded runner, `--probe-omega`, `--json`)
+- `src/workflow/six-hour-runner.js` — Bounded autonomous shift runner (default 6 h, 15-min polling, 1-min heartbeat, mid-cycle-safe checkpoint accounting, retry/backoff, fatal stops, PID-owned lock)
+- `src/workflow/night-shift-runner.js` — Stage 4 Omega runner (`InMemoryMemoryStore` default; encrypted `FileMemoryStore` explicit opt-in)
+- `src/workflow/night-shift-coordinator.js` — Stage 7 coordinator & explicit `approveTaskCompletion()`
+- `src/workflow/verification-runner.js` — Stage 6 deterministic test + SHA-256 digest + SonarQube freshness/QG/`FIXED` verification
+- `src/workflow/task-state.js` & `src/workflow/state-machine.js` — Durable task state & strict transitions
+- `src/utils/checkpoint.js` & `src/utils/jsonl-logger.js` — Atomic JSON checkpoints & ISO-timestamped JSONL logs under `runs/`
+- `src/agents/sonarqube-client.js` — Protected GET-only SonarQube Web API client (`redirect: 'error'`, secret redaction)
+- `src/agents/sonarqube-cloud-adapter.js` — Separate HTTPS-only SonarCloud compatibility adapter
+- `src/agents/sonar-scout.js` — Protected Omega Scout agent wrapping read-only SonarQube tools
 - `src/agents/fix-orchestrator.js` — Omega planning agent (zero write tools)
-- `src/agents/tirion-worker.js` — Single-issue headless Tirion worker (`shell: false`, `--prompt -`, `--access workspace`, `--shell-sandbox required`, `--prompt-permission-mode fail-on-ask`)
-- `src/reports/morning-report.js` — Honest Morning Report generator (JSON + Markdown under `runs/`)
-- `docs/ARCHITECTURE.md` — Architecture, state machine, recovery, log format & troubleshooting
-- `docs/SUBMISSION_KIT.md` — GitHub publish guide, SonarQube Cloud setup, 6-hour run & pull-the-plug guide, ≤3-min demo script, feedback & social drafts
-- `sonar-project.properties.example` — Template SonarQube Cloud config (placeholders only)
-- `.env.example` — Placeholder environment variable names only
+- `src/agents/tirion-worker.js` — Single-issue sandboxed headless Tirion worker (`shell: false`, `--prompt -`, env allowlist)
+- `src/reports/morning-report.js` — Backward-compatible Morning Report generator supporting `scout-checkpoint.json` and `six-hour-checkpoint.json`
 
-## Requirements
+## Installation & Configuration
 
-- Windows 11 (or POSIX), Node.js `>=22.18.0` with `require(esm)` support (verified on Node `v26.15.1`), npm `11.21.3`
-- Git `2.56.1.windows.2`
-- Tirion CLI (`0.5.0.983+a793bae22837` verified at `C:\Users\ANOKHI\AppData\Local\Programs\tirion\tirion.exe`)
-
-## Running Tests & Read-Only Preflight
+Requirements: Windows 11 (or POSIX), Node.js `>=22.18.0` (verified on `v26.15.1`), npm, Git, and Tirion CLI (`tirion 0.5.0.983+a793bae22837`).
 
 ```powershell
-npm test
-node index.js --preflight --json
+npm install
+Copy-Item .env.example .env
+# Fill in SONARQUBE_URL, SONARQUBE_TOKEN, SONARQUBE_PROJECT_KEY, SONARQUBE_ORGANIZATION,
+# SONARQUBE_BRANCH=main, SONARQUBE_API_MODE=modern, OMEGA_PROVIDER=google, GEMINI_API_KEY, GEMINI_MODEL=gemini-3.5-flash-lite
 ```
 
-`index.js` defaults to read-only `--preflight` mode and never invokes Tirion or modifies files. Explicit `--live` mode requires all credentials, holds `runs/.nightshift-runner.lock`, refuses to run against protected reserved demonstration files without `--allow-reserved-targets`, and never auto-commits, pushes, or marks tasks `completed`.
+Never commit `.env` (already ignored by `.gitignore`).
 
-All automated tests run offline using Node's built-in test runner (`node --test`), isolated temporary directories, mocked HTTP responses, mocked `ModelProvider`, and mocked `spawn`. Tests never modify `runs/task-state.json`.
+## Running Preflight, Tests & Shift Runner
 
-## Security Highlights
+```powershell
+npm test                                      # Offline/isolated automated test suite (node --test)
+node index.js --preflight --probe-omega --json  # Read-only SonarCloud + live Gemini ping + Tirion check
+node index.js --shift --isolated-tirion         # Bounded 6-hour monitoring + isolated %TEMP% Tirion probes
+```
 
-- Read-only SonarQube access (`GET` only, 3-endpoint allowlist, origin validation, `redirect: 'error'`, Bearer auth).
-- Strict secret redaction (raw, URL-encoded, Basic Base64, plain Base64, `Authorization:`, `Bearer `).
-- Tirion and test runner execute via `spawn(..., { shell: false })` with strict environment allowlists, bounded stdout/stderr, timeouts, and Windows `taskkill /T /F` cleanup.
-- Real-path workspace containment rejecting symlinks/junctions escaping the approved root.
-- No automatic commits, pushes, merges, PR creation, or auto-completion (`approveTaskCompletion()` requires explicit human approval).
-- On unprivileged Windows, `FileMemoryStore` fails with `EPERM` on `symlink()` in `@future-agi/omega-memory@1.9.0`; the runner defaults safely to `InMemoryMemoryStore` and keeps Stage 2 atomic files as the authoritative durable store.
+Optional `--shift` flags: `--hours <n>`, `--duration-ms <ms>`, `--interval-ms <ms>`, `--heartbeat-ms <ms>`, `--max-cycles <n>`, `--max-retries <n>`. `--shift` refuses `--allow-reserved-targets`.
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/SUBMISSION_KIT.md](docs/SUBMISSION_KIT.md) for full details.
+## Honest Limitations & Security Notes
+
+- **Six-hour run qualification:** Run `shift6h_1797918873999_152f4d0b` recorded `6h 22m 15s` wall-clock span across `19` live Omega+Tirion cycles (`2` auto-recovered transient stream errors), but `4` OS suspend gaps totaled `1h 54m 3s`, leaving **`~4h 28m 12s` active awake time**.
+- **No real Sonar issue fixes claimed:** The only two open SonarCloud issues (`AaKXmYuJWTaYTaJU8F4t`, `AaKXmYvoWTaYTaJU8F4u`, rule `javascript:S8786`) are protected reservation targets; all `19` Tirion executions in the shift were isolated `%TEMP%` maintenance probes (`fixesSonarIssue: false`).
+- **Live orchestration gap:** `runFixOrchestrator`, `verification-runner.js`, and `approveTaskCompletion()` are covered by deterministic offline tests rather than a live fix against a non-reserved SonarCloud issue.
+- **Windows memory store:** `@future-agi/omega-memory@1.9.0` `FileMemoryStore` requires symlink privileges (`EPERM` on unprivileged Windows); the runner defaults safely to `InMemoryMemoryStore` and uses atomic JSON checkpoints as the authoritative recovery source.
+- **Stale lock on hard kill:** A Windows force-kill (`SIGTERM`/`taskkill /F`) bypasses JS cleanup handlers; verify the lock's PID is dead before clearing `.nightshift-six-hour.lock` and restarting.
+- **Human approval required:** No automatic commits, pushes, merges, PRs, or `completed` transitions for code fixes.

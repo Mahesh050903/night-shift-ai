@@ -1,28 +1,23 @@
 # NightShift AI — Final Demo Script (Maximum 3:00 / 180s)
 
-> **Recording rule:** Only show genuine captured evidence. Do **not** present offline mocks as live 6-hour execution or claim Quality Gate `PASS` until SonarQube Cloud actually reports `OK`.
+> **Recording status:** `NOT YET RECORDED` — Record only genuine evidence. Explicitly state that the 6-hour run achieved `6h 22m 15s` wall-clock / `~4h 28m` active (4 suspend gaps) and performed isolated probes (`fixesSonarIssue: false`), not real Sonar issue remediation.
 
 ## Timestamped Script (Total: 3:00)
 
 | Window | Duration | On-Screen Visual | Narration Key Points |
 | --- | ---: | --- | --- |
-| **0:00–0:20** | 20s | Title card + problem slide | Introduce **NightShift AI** for *Night Shift: Build AI agents that work while you sleep* (WeMakeDevs × Sonar × Future AGI). Problem: autonomous coding tools blindly trust `exit 0`, treat `CLOSED`/`WONTFIX` as fixed, repeat edits after crashes, and leak tokens. |
-| **0:20–0:45** | 25s | Terminal: `tirion --version` + `tirion doctor --only sandbox --only provider` + architecture diagram (`TECHNICAL_ARCHITECTURE.md`) | Show **Tirion** (`0.5.0.983+a793bae22837`, `github-copilot` OAuth, Windows `restricted_token` sandbox) and the **Omega** team (`@future-agi/omega-core`, `omega-sdk`, `omega-memory` @ `1.9.0`): `Sonar Scout` → `Fix Orchestrator` → `Tirion Worker` → `Verification Runner` → `Human Approval` → `Morning Report`. |
-| **0:45–1:15** | 30s | Terminal: `npm test` (85/85) + `node index.js --preflight --json` | Show read-only authenticated SonarCloud inspection via `sonarqube-cloud-adapter.js` (HTTPS-only `components` → `componentKeys`), unchanged SHA-256 hashes, secret redaction, `shell: false`, and strict `--allow-reserved-targets` guard. |
-| **1:15–1:50** | 35s | Real live run output *(after authorized live run)* | Show real **Omega** handoff (`handoff_ready`), **Tirion** executing one bounded issue inside `--access workspace --shell-sandbox required --prompt-permission-mode fail-on-ask`, real diff, and tests passing. |
-| **1:50–2:15** | 25s | Real `runs/coordinator.jsonl` + `runs/task-state.json` from 6-hour run | Show genuine ≥ 6-hour timestamped logs under `runs/`, task progress, errors/skips, and checkpoint durability. |
-| **2:15–2:35** | 20s | Pull-the-plug clip (`Stop-Process` → restart → `coordinator.recovered`) | Show interrupting an active task, restarting, loading saved state, skipping completed work, and refusing to auto-rerun Tirion. |
-| **2:35–2:50** | 15s | Live SonarQube Cloud dashboard (`Mahesh050903_night-shift-ai`) | Show branch `main`, fresh analysis ID, resolved issues, and **real Quality Gate status** (must show `OK` for qualification). |
-| **2:50–3:00** | 10s | Real `runs/morning-report.md` + closing slide | Show honest Morning Report distinguishing attempted, Tirion-succeeded, tests-passed, Sonar-verified, `awaiting_human_review`, and `completed` (human-approved only). |
+| **0:00–0:20** | 20s | Title card + architecture overview | Introduce **NightShift AI** (*Night Shift: Build AI agents that work while you sleep*, WeMakeDevs × Sonar × Future AGI). Problem: autonomous tools blindly trust `exit 0`, treat `CLOSED` as fixed, rerun after crashes, and leak tokens. |
+| **0:20–0:50** | 30s | Terminal: `tirion --version` + `node index.js --preflight --probe-omega --json` | Show **Tirion** (`0.5.0.983+a793bae22837`, `github-copilot / gpt-4.1`, Windows restricted-token sandbox) and **Omega** (`@future-agi/omega-core`, `omega-sdk`, `omega-memory` @ `1.9.0`, `OMEGA_PROVIDER=google`, `gemini-3.5-flash-lite`) passing `10/10` preflight checks with unchanged SHA-256 hashes and zero exposed secrets. |
+| **0:50–1:25** | 35s | Terminal: `npm test` + brief scroll of `src/agents/sonarqube-cloud-adapter.js` & `src/workflow/six-hour-runner.js` | Show automated test suite passing offline + deterministic OS-spawn recovery tests, HTTPS-only SonarCloud adapter, `shell: false` sandboxing, mid-cycle checkpoint separation (`lastCompletedCycleIndex` vs `activeCycleIndex`), and strict `--allow-reserved-targets` guard. |
+| **1:25–1:55** | 30s | Live or recorded isolated Tirion `%TEMP%` probe output | Show **Tirion** writing a verified file inside a disposable workspace (`sandbox_degraded: false`, `exit 0`, `fixesSonarIssue: false`) while keeping protected SonarCloud target files completely untouched. |
+| **1:55–2:20** | 25s | Live SonarCloud dashboard (`Mahesh050903_night-shift-ai`) | Show public `main` branch Quality Gate **`OK`** (`ccd6f55a-4b19-4e87-97eb-2808e1f40973`, `0.7%` duplication), and both reserved `javascript:S8786` issues still `OPEN`. |
+| **2:20–2:42** | 22s | `docs/submission/evidence/RUN_EVIDENCE_SUMMARY.md` | Show real **pull-the-plug recovery** (`PID 13340` → `SIGTERM` → `PID 9964` resumed, `13/13` assertions, zero duplicate task runs) with honest caveats. |
+| **2:42–3:00** | 18s | `sanitized-six-hour-summary.json` + closing slide | Show honest run summary (`shift6h_1797918873999_152f4d0b`: `19/19` live Omega+Tirion cycles, `2` auto-recovered transient retries, `6h 22m 15s` wall-clock / `~4h 28m` active across 4 sleep gaps, `0` secrets leaked). Note human approval is mandatory before any real fix is marked `completed`. |
 
 ## Recording Checklist
 
-- [ ] Resolution 1080p, crisp readable terminal font (no `.env` file or tokens anywhere on screen!)
-- [ ] Duration ≤ **3:00** (verify final export is `≤ 180s`)
-- [ ] Shows real Tirion usage (not mock only)
-- [ ] Shows real Omega agent handoffs
-- [ ] Shows genuine ≥ 6-hour `runs/` timestamps
-- [ ] Shows genuine pull-the-plug stop + restart recovery
-- [ ] Shows SonarQube Cloud Quality Gate **`OK`**
-- [ ] Shows real `runs/morning-report.md`
-- [ ] Audio clear, uploaded to accessible URL, link saved for submission form
+- [ ] 1080p, crisp terminal font, zero `.env` or tokens visible anywhere
+- [ ] Duration ≤ **3:00** (`≤ 180 s`)
+- [ ] Clearly distinguishes isolated probes (`fixesSonarIssue: false`) from real issue fixes
+- [ ] Clearly reports wall-clock (`6h 22m 15s`) vs active (`~4h 28m`) time
+- [ ] Uploaded to an accessible URL and pasted into the hackathon submission portal

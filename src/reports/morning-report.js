@@ -39,11 +39,29 @@ function formatDurationMs(ms) {
 function buildMorningReportData({
   runsDir,
   taskStateFile = path.join(runsDir, 'task-state.json'),
+  checkpointFile = null,
   scoutCheckpointFile = path.join(runsDir, 'scout-checkpoint.json'),
-  logFiles = ['coordinator.jsonl', 'night-shift.jsonl', 'tirion-worker.jsonl', 'verification.jsonl']
+  sixHourCheckpointFile = path.join(runsDir, 'six-hour-checkpoint.json'),
+  logFiles = ['six-hour-shift.jsonl', 'coordinator.jsonl', 'night-shift.jsonl', 'tirion-worker.jsonl', 'verification.jsonl']
 }) {
   const state = loadTasks(taskStateFile);
-  const scout = readCheckpoint(scoutCheckpointFile);
+  let checkpoint = null;
+  let checkpointSource = null;
+
+  if (checkpointFile) {
+    checkpoint = readCheckpoint(checkpointFile);
+    checkpointSource = checkpoint ? path.basename(checkpointFile) : null;
+  } else {
+    checkpoint = readCheckpoint(scoutCheckpointFile);
+    if (checkpoint) {
+      checkpointSource = path.basename(scoutCheckpointFile);
+    } else {
+      checkpoint = readCheckpoint(sixHourCheckpointFile);
+      if (checkpoint) {
+        checkpointSource = path.basename(sixHourCheckpointFile);
+      }
+    }
+  }
 
   const allEvents = [];
   let corruptLogLines = 0;
@@ -112,19 +130,49 @@ function buildMorningReportData({
   const recoveryEvents = allEvents.filter(
     (e) => typeof e.event === 'string' && e.event.includes('recover')
   );
+  // Only fall back to six-hour shift events when not reading a Stage 4/7 scout-checkpoint.json
+  // to avoid mixing metadata across separate runs.
+  const canUseShiftScoutFallback = checkpointSource !== 'scout-checkpoint.json';
+  const scoutCompletedEvents = canUseShiftScoutFallback
+    ? allEvents.filter((e) => e && e.event === 'shift.scout_completed')
+    : [];
+  const checkpointRunId = checkpoint && typeof checkpoint.runId === 'string' ? checkpoint.runId : null;
+  const matchingRunScoutEvents = checkpointRunId
+    ? scoutCompletedEvents.filter((e) => e.runId === checkpointRunId)
+    : scoutCompletedEvents;
+  const latestScoutEvent = matchingRunScoutEvents.length > 0
+    ? matchingRunScoutEvents[matchingRunScoutEvents.length - 1]
+    : (checkpointRunId ? null : (scoutCompletedEvents[scoutCompletedEvents.length - 1] || null));
+
+  const projectKey = checkpoint && typeof checkpoint.projectKey === 'string'
+    ? checkpoint.projectKey
+    : null;
+  const qualityGateStatus = checkpoint && checkpoint.qualityGate && typeof checkpoint.qualityGate.status === 'string'
+    ? checkpoint.qualityGate.status
+    : checkpoint && typeof checkpoint.lastQualityGateStatus === 'string'
+      ? checkpoint.lastQualityGateStatus
+      : latestScoutEvent && typeof latestScoutEvent.qualityGateStatus === 'string'
+        ? latestScoutEvent.qualityGateStatus
+        : null;
+  const issuesDiscovered = checkpoint && Number.isInteger(checkpoint.total)
+    ? checkpoint.total
+    : checkpoint && Number.isInteger(checkpoint.lastTotalIssues)
+      ? checkpoint.lastTotalIssues
+      : latestScoutEvent && Number.isInteger(latestScoutEvent.totalIssues)
+        ? latestScoutEvent.totalIssues
+        : 0;
 
   return {
     generatedAt: new Date().toISOString(),
-    projectKey: scout && typeof scout.projectKey === 'string' ? scout.projectKey : null,
+    checkpointSource,
+    projectKey,
     shiftStart,
     shiftFinish,
     elapsedMs,
     elapsedFormatted: elapsedMs !== null ? formatDurationMs(elapsedMs) : 'unknown',
-    qualityGateStatus: scout && scout.qualityGate && typeof scout.qualityGate.status === 'string'
-      ? scout.qualityGate.status
-      : null,
+    qualityGateStatus,
     counts: {
-      issuesDiscovered: scout && Number.isInteger(scout.total) ? scout.total : 0,
+      issuesDiscovered,
       attempted: attempted.length,
       tirionSucceeded: tirionSucceeded.length,
       tirionFailed: tirionFailed.length,
@@ -158,6 +206,7 @@ function renderMorningReportMarkdown(data) {
     '# NightShift AI — Morning Report',
     '',
     `- **Generated At:** ${data.generatedAt}`,
+    `- **Checkpoint Source:** ${data.checkpointSource || 'none'}`,
     `- **Project Key:** ${data.projectKey || 'unknown'}`,
     `- **Shift Start:** ${data.shiftStart || 'not recorded'}`,
     `- **Shift Finish:** ${data.shiftFinish || 'not recorded'}`,

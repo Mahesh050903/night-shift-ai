@@ -558,6 +558,10 @@ test('restart reuses tests only when workspace digest and test config match, and
 
 test('propagates checkpoint/logger errors, refuses completed tasks, and prevents duplicate verification', async () => {
   await withTempDir(async (dir) => {
+    const repoTasksFile = path.join(__dirname, '../runs/task-state.json');
+    const repoTasksBefore = fs.existsSync(repoTasksFile)
+      ? require('node:crypto').createHash('sha256').update(fs.readFileSync(repoTasksFile)).digest('hex')
+      : null;
     const ws = makeWorkspace(dir);
     const { spawnImpl } = makePassingSpawn();
     const { client } = makeMockSonar({ issues: [{ key: 'C-1', status: 'CLOSED', resolution: 'FIXED' }] });
@@ -611,6 +615,9 @@ test('propagates checkpoint/logger errors, refuses completed tasks, and prevents
     );
 
     // Confirm workspace runs/task-state.json was untouched.
-    assert.equal(fs.existsSync(path.join(__dirname, '../runs/task-state.json')), false);
+    const repoTasksAfter = fs.existsSync(repoTasksFile)
+      ? require('node:crypto').createHash('sha256').update(fs.readFileSync(repoTasksFile)).digest('hex')
+      : null;
+    assert.equal(repoTasksAfter, repoTasksBefore);
   });
 });

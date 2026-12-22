@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -16,6 +17,16 @@ const {
 const { logJSONL } = require('../src/utils/jsonl-logger');
 
 const REPO_TASKS_FILE = path.join(__dirname, '../runs/task-state.json');
+
+function snapshotFileState(filePath) {
+  if (!fs.existsSync(filePath)) return { exists: false, sha256: null };
+  return {
+    exists: true,
+    sha256: crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex')
+  };
+}
+
+const INITIAL_REPO_TASKS_SNAPSHOT = snapshotFileState(REPO_TASKS_FILE);
 
 function isValidIsoTimestamp(value) {
   if (typeof value !== 'string') return false;
@@ -258,5 +269,5 @@ test('logJSONL writes and appends valid JSONL entries with ISO timestamps and bl
 });
 
 test('tests do not create or modify workspace runs/task-state.json', () => {
-  assert.equal(fs.existsSync(REPO_TASKS_FILE), false);
+  assert.deepEqual(snapshotFileState(REPO_TASKS_FILE), INITIAL_REPO_TASKS_SNAPSHOT);
 });

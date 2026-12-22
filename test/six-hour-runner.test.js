@@ -483,7 +483,8 @@ test('real OS process interrupt & restart recovery skips completed task and resu
 
     const proc1 = spawn(process.execPath, ['-e', script1], { stdio: ['ignore', 'pipe', 'pipe'] });
     const cpPath = path.join(runsDir, 'six-hour-checkpoint.json');
-    const deadline = Date.now() + 5000;
+    // Allow extra startup headroom for cold-loading @future-agi/omega-* packages on Windows under parallel tests.
+    const deadline = Date.now() + 20000;
     while (Date.now() < deadline) {
       const cp = readCheckpoint(cpPath);
       if (cp && cp.cyclesCompleted >= 1) break;
@@ -591,7 +592,8 @@ test('heartbeat during unfinished cycle preserves lastCompletedCycleIndex and re
     `;
 
     const proc1 = spawn(process.execPath, ['-e', crashScript], { stdio: ['ignore', 'pipe', 'pipe'] });
-    const deadline = Date.now() + 5000;
+    // Allow extra startup headroom for cold-loading @future-agi/omega-* packages on Windows under parallel tests.
+    const deadline = Date.now() + 20000;
     while (Date.now() < deadline) {
       const cp = readCheckpoint(cpPath);
       const events = readJsonl(logPath);

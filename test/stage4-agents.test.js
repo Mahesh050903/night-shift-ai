@@ -241,6 +241,10 @@ test('InMemoryMemoryStore initializes, writes, lists, searches, and reports back
 
 test('runNightShift defaults to InMemoryMemoryStore, never initializes FileMemoryStore, persists checkpoints, and avoids repeating handoffs on restart', async () => {
   await withTempDir(async (dir) => {
+    const repoTasksFile = path.join(__dirname, '../runs/task-state.json');
+    const repoTasksBefore = fs.existsSync(repoTasksFile)
+      ? require('node:crypto').createHash('sha256').update(fs.readFileSync(repoTasksFile)).digest('hex')
+      : null;
     const runsDir = path.join(dir, 'runs');
     const taskStateFile = path.join(runsDir, 'task-state.json');
     const scoutCheckpointFile = path.join(runsDir, 'scout-checkpoint.json');
@@ -329,7 +333,10 @@ test('runNightShift defaults to InMemoryMemoryStore, never initializes FileMemor
     assert.deepEqual(second.state.completed, ['S-DONE']);
 
     // Confirm workspace runs/task-state.json was untouched.
-    assert.equal(fs.existsSync(path.join(__dirname, '../runs/task-state.json')), false);
+    const repoTasksAfter = fs.existsSync(repoTasksFile)
+      ? require('node:crypto').createHash('sha256').update(fs.readFileSync(repoTasksFile)).digest('hex')
+      : null;
+    assert.equal(repoTasksAfter, repoTasksBefore);
   });
 });
 

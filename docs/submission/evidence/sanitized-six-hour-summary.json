@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "sanitized": true,
+  "project": {
+    "github": "https://github.com/Mahesh050903/night-shift-ai",
+    "sonarCloud": "https://sonarcloud.io/project/overview?id=Mahesh050903_night-shift-ai",
+    "baselineCommitAnalyzed": "5a6d8b4e2fd38bb15853b172f1bf7c336c08bfde",
+    "analysisId": "ccd6f55a-4b19-4e87-97eb-2808e1f40973",
+    "qualityGateStatus": "OK",
+    "reservedOpenIssues": [
+      "AaKXmYuJWTaYTaJU8F4t",
+      "AaKXmYvoWTaYTaJU8F4u"
+    ]
+  },
+  "sixHourRun": {
+    "runId": "shift6h_1797918873999_152f4d0b",
+    "pid": 8524,
+    "exitCode": 0,
+    "status": "completed_target_duration",
+    "stopReason": "target_duration_reached",
+    "startedAt": "2026-12-22T05:54:34.004Z",
+    "finishedAt": "2026-12-22T12:16:49.420Z",
+    "wallClockElapsedMs": 22935301,
+    "logSpanMs": 22935415,
+    "wallClockFormatted": "6h 22m 15s",
+    "suspendGapsCount": 4,
+    "suspendGapTotalMs": 6843162,
+    "suspendGapFormatted": "1h 54m 3s",
+    "estimatedActiveAwakeMs": 16092253,
+    "estimatedActiveAwakeFormatted": "4h 28m 12s",
+    "continuousSixActiveHoursAchieved": false,
+    "logLinesValid": 428,
+    "logLinesCorrupt": 0,
+    "heartbeatCount": 272,
+    "scoutCyclesCompleted": 19,
+    "isolatedTirionProbesSucceeded": 19,
+    "uniqueCompletedTaskIds": 19,
+    "transientRetriesRecovered": 2,
+    "fatalErrors": 0,
+    "eligibleSonarIssuesSeen": 0,
+    "realSonarIssuesFixed": 0,
+    "lockCleanAfterExit": true,
+    "secretLeaks": 0,
+    "gaps": [
+      { "from": "2026-12-22T07:59:44.870Z", "to": "2026-12-22T08:40:49.396Z", "gapSec": 2465 },
+      { "from": "2026-12-22T09:10:49.527Z", "to": "2026-12-22T09:25:39.344Z", "gapSec": 890 },
+      { "from": "2026-12-22T11:18:40.478Z", "to": "2026-12-22T11:24:29.286Z", "gapSec": 349 },
+      { "from": "2026-12-22T11:24:29.286Z", "to": "2026-12-22T12:16:49.297Z", "gapSec": 3140 }
+    ]
+  },
+  "livePullThePlugRecovery": {
+    "mockedProvidersUsed": false,
+    "process1Pid": 13340,
+    "process1RunId": "shift6h_1797918004372_33c4b973",
+    "process1CompletedTask": "live-qual-task-1",
+    "process1TirionSessionId": "sess_944e13c32550180c",
+    "interruptedDuring": "cycle 2 (shift.cycle_started)",
+    "staleDeadPidLockRemovedManually": true,
+    "process2Pid": 9964,
+    "process2RunId": "shift6h_1797918032814_8cf1af77",
+    "process2Resumed": true,
+    "process2CompletedTask": "live-qual-task-2",
+    "process2TirionSessionId": "sess_8682ed75fdd48ce4",
+    "assertionsPassed": 13,
+    "assertionsTotal": 13,
+    "pass": true,
+    "caveat": "Interrupted after cycle 2 started (before Tirion began in cycle 2); tasks were isolated maintenance probes."
+  }
+}

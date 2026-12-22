@@ -351,6 +351,8 @@ function buildCheckpointSnapshot(ctx, status, extra = {}) {
     lastCompletedCycleIndex: ctx.lastCompletedCycleIndex,
     lastCycleIndex: ctx.lastCompletedCycleIndex,
     activeCycleIndex: ctx.activeCycleIndex,
+    projectKey: ctx.projectKey,
+    lastTotalIssues: ctx.lastTotalIssues,
     lastScoutTraceId: ctx.lastScoutTraceId,
     lastQualityGateStatus: ctx.lastQualityGateStatus,
     lastError: ctx.lastError,
@@ -468,6 +470,18 @@ async function runSixHourShift(options = {}) {
           : (Number.isInteger(previousCheckpoint.cyclesCompleted) ? previousCheckpoint.cyclesCompleted : 0))
         : 0,
       activeCycleIndex: null,
+      projectKey: isResume && typeof previousCheckpoint.projectKey === 'string'
+        ? previousCheckpoint.projectKey
+        : (() => {
+          if (!sonarClient || typeof sonarClient.getConfigSummary !== 'function') return null;
+          const summary = sonarClient.getConfigSummary();
+          return summary && typeof summary === 'object' && typeof summary.projectKey === 'string'
+            ? summary.projectKey
+            : null;
+        })(),
+      lastTotalIssues: isResume && Number.isInteger(previousCheckpoint.lastTotalIssues)
+        ? previousCheckpoint.lastTotalIssues
+        : null,
       lastScoutTraceId: isResume ? (previousCheckpoint.lastScoutTraceId || null) : null,
       lastQualityGateStatus: isResume ? (previousCheckpoint.lastQualityGateStatus || null) : null,
       lastError: null,
@@ -586,6 +600,12 @@ async function runSixHourShift(options = {}) {
             : [];
           const { eligible, reserved } = partitionSonarIssues(allIssues, reservedIssueKeys);
 
+          if (scoutReport && typeof scoutReport.projectKey === 'string') {
+            ctx.projectKey = scoutReport.projectKey;
+          }
+          if (scoutReport && Number.isInteger(scoutReport.total)) {
+            ctx.lastTotalIssues = scoutReport.total;
+          }
           ctx.lastScoutTraceId = traceId;
           ctx.lastQualityGateStatus = qgStatus;
           ctx.eligibleSonarIssuesSeen += eligible.length;
@@ -823,7 +843,11 @@ async function runSixHourShift(options = {}) {
     const finalSnapshot = saveCurrentCheckpoint(finalStatus, { activeCycleIndex: null });
     let reportPath = null;
     if (writeReport) {
-      const report = reportFn({ runsDir, logFiles: [logFileName, 'coordinator.jsonl', 'tirion-worker.jsonl'] });
+      const report = reportFn({
+        runsDir,
+        checkpointFile,
+        logFiles: [logFileName, 'coordinator.jsonl', 'tirion-worker.jsonl']
+      });
       reportPath = report.targetPath;
     }
 
