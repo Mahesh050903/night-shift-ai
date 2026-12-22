@@ -11,6 +11,8 @@ node_modules/
 # Runtime artifacts, checkpoints, encrypted memory, and logs
 runs/*
 !runs/.gitkeep
+!runs/sanitized-public-run-log.jsonl
+!runs/sanitized-public-run-evidence.md
 *.tmp
 *.log
 
