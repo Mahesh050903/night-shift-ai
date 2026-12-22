@@ -14,6 +14,13 @@ const { loadSonarQubeConfig } = require('./src/agents/sonarqube-client');
 const { createCompatibleSonarQubeClient } = require('./src/agents/sonarqube-cloud-adapter');
 const { redactText, validateWorkspace } = require('./src/agents/tirion-worker');
 const { runCoordinatorShift } = require('./src/workflow/night-shift-coordinator');
+const {
+  DEFAULT_DURATION_MS,
+  DEFAULT_INTERVAL_MS,
+  DEFAULT_HEARTBEAT_MS,
+  DEFAULT_MAX_RETRIES,
+  runSixHourShift
+} = require('./src/workflow/six-hour-runner');
 const { writeMorningReport } = require('./src/reports/morning-report');
 const { logJSONL } = require('./src/utils/jsonl-logger');
 const { loadTasks } = require('./src/workflow/task-state');
@@ -26,7 +33,7 @@ const DEFAULT_TIRION_EXE = process.platform === 'win32'
 const DEFAULT_LOCK_FILE = '.nightshift-runner.lock';
 const CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/;
 const VALID_API_MODES = new Set(['legacy', 'modern']);
-const VALID_CLI_MODES = new Set(['preflight', 'live']);
+const VALID_CLI_MODES = new Set(['preflight', 'live', 'shift']);
 const VALID_AUTH_MODES = new Set(['oauth', 'apiKey']);
 const VALID_OMEGA_PROVIDERS = new Set(['anthropic', 'google', 'ollama']);
 const DEFAULT_OLLAMA_BASE_URL = 'http://127.0.0.1:11434';
@@ -150,7 +157,13 @@ function parseArgs(argv = []) {
     probeOmega: false,
     json: false,
     writeReport: true,
-    allowReservedTargets: false
+    allowReservedTargets: false,
+    durationMs: DEFAULT_DURATION_MS,
+    intervalMs: DEFAULT_INTERVAL_MS,
+    heartbeatMs: DEFAULT_HEARTBEAT_MS,
+    maxCycles: null,
+    maxRetries: DEFAULT_MAX_RETRIES,
+    isolatedTirion: false
   };
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -167,12 +180,52 @@ function parseArgs(argv = []) {
       options.mode = 'preflight';
     } else if (arg === '--live') {
       options.mode = 'live';
+    } else if (arg === '--shift') {
+      options.mode = 'shift';
     } else if (arg === '--mode') {
       const mode = nextValue();
       if (!VALID_CLI_MODES.has(mode)) {
-        throw new RunnerConfigError(`Unsupported --mode "${mode}". Use "preflight" or "live".`, 'INVALID_ARGS');
+        throw new RunnerConfigError(`Unsupported --mode "${mode}". Use "preflight", "live", or "shift".`, 'INVALID_ARGS');
       }
       options.mode = mode;
+    } else if (arg === '--hours') {
+      const h = Number(nextValue());
+      if (!Number.isFinite(h) || h <= 0) {
+        throw new RunnerConfigError('--hours must be a positive number.', 'INVALID_ARGS');
+      }
+      options.durationMs = Math.max(1, Math.round(h * 60 * 60 * 1000));
+    } else if (arg === '--duration-ms') {
+      const ms = Number(nextValue());
+      if (!Number.isInteger(ms) || ms < 1) {
+        throw new RunnerConfigError('--duration-ms must be a positive integer.', 'INVALID_ARGS');
+      }
+      options.durationMs = ms;
+    } else if (arg === '--interval-ms') {
+      const ms = Number(nextValue());
+      if (!Number.isInteger(ms) || ms < 0) {
+        throw new RunnerConfigError('--interval-ms must be a non-negative integer.', 'INVALID_ARGS');
+      }
+      options.intervalMs = ms;
+    } else if (arg === '--heartbeat-ms') {
+      const ms = Number(nextValue());
+      if (!Number.isInteger(ms) || ms < 10) {
+        throw new RunnerConfigError('--heartbeat-ms must be an integer >= 10.', 'INVALID_ARGS');
+      }
+      options.heartbeatMs = ms;
+    } else if (arg === '--max-cycles') {
+      const n = Number(nextValue());
+      if (!Number.isInteger(n) || n < 1) {
+        throw new RunnerConfigError('--max-cycles must be a positive integer.', 'INVALID_ARGS');
+      }
+      options.maxCycles = n;
+    } else if (arg === '--max-retries') {
+      const n = Number(nextValue());
+      if (!Number.isInteger(n) || n < 0) {
+        throw new RunnerConfigError('--max-retries must be a non-negative integer.', 'INVALID_ARGS');
+      }
+      options.maxRetries = n;
+    } else if (arg === '--isolated-tirion') {
+      options.isolatedTirion = true;
     } else if (arg === '--workspace') {
       options.workspaceDir = path.resolve(nextValue());
     } else if (arg === '--runs-dir') {
@@ -951,6 +1004,61 @@ async function runLiveShift(options = {}) {
   }
 }
 
+async function runShiftMode(options = {}) {
+  const workspaceDir = options.workspaceDir || DEFAULT_WORKSPACE_DIR;
+  const runsDir = options.runsDir || DEFAULT_RUNS_DIR;
+  const env = options.env || process.env;
+  const fetchImpl = options.fetchImpl || global.fetch;
+  const createOmegaProviderImpl = options.createOmegaProviderImpl || createOmegaLiveProvider;
+  const createSonarClientImpl = options.createSonarClientImpl || createCompatibleSonarQubeClient;
+  const shiftImpl = options.shiftImpl || runSixHourShift;
+  const tirionPath = resolveTirionPath(env, options.tirionPath);
+
+  if (options.allowReservedTargets) {
+    throw new RunnerConfigError(
+      'Refusing --allow-reserved-targets in --shift mode; reserved demonstration files must remain protected.',
+      'RESERVED_TARGETS_PROTECTED'
+    );
+  }
+
+  const sonarSettings = resolveSonarSettings(env, { apiMode: options.apiMode, branch: options.branch });
+  const { provider, config: omegaConfig } = createOmegaProviderImpl(env);
+  const sonarClient = createSonarClientImpl({ env, fetchImpl });
+
+  if (options.isolatedTirion && path.isAbsolute(tirionPath) && !fs.existsSync(tirionPath)) {
+    throw new RunnerConfigError(`Tirion executable not found at "${tirionPath}".`, 'TIRION_NOT_FOUND');
+  }
+
+  validateWorkspace(workspaceDir, workspaceDir);
+
+  const shiftResult = await shiftImpl({
+    sonarClient,
+    providers: [provider],
+    model: omegaConfig.id,
+    branch: sonarSettings.branch,
+    runsDir,
+    durationMs: options.durationMs !== undefined ? options.durationMs : DEFAULT_DURATION_MS,
+    intervalMs: options.intervalMs !== undefined ? options.intervalMs : DEFAULT_INTERVAL_MS,
+    heartbeatMs: options.heartbeatMs !== undefined ? options.heartbeatMs : DEFAULT_HEARTBEAT_MS,
+    maxCycles: options.maxCycles !== undefined ? options.maxCycles : null,
+    maxRetries: options.maxRetries !== undefined ? options.maxRetries : DEFAULT_MAX_RETRIES,
+    tirionPath,
+    tirionTimeoutSeconds: options.tirionTimeoutSeconds || 90,
+    parentEnv: env,
+    allowIsolatedTirionProbe: Boolean(options.isolatedTirion),
+    writeReport: options.writeReport !== false,
+    spawnImpl: options.spawnImpl,
+    runScoutFn: options.runScoutFn,
+    isolatedProbeRunner: options.isolatedProbeRunner,
+    signal: options.signal
+  });
+
+  return {
+    mode: 'shift',
+    ...shiftResult
+  };
+}
+
 async function main(argv = process.argv.slice(2), deps = {}) {
   const env = deps.env || process.env;
   const options = parseArgs(argv);
@@ -960,7 +1068,9 @@ async function main(argv = process.argv.slice(2), deps = {}) {
 
   const result = options.mode === 'live'
     ? await runLiveShift({ ...options, env, ...deps })
-    : await runPreflight({ ...options, env, ...deps });
+    : options.mode === 'shift'
+      ? await runShiftMode({ ...options, env, ...deps })
+      : await runPreflight({ ...options, env, ...deps });
 
   if (options.json) {
     process.stdout.write(JSON.stringify(result, null, 2) + '\n');
@@ -969,6 +1079,10 @@ async function main(argv = process.argv.slice(2), deps = {}) {
     for (const check of result.checks) {
       process.stdout.write(`[${check.status}] ${check.name}: ${check.detail}\n`);
     }
+  } else if (options.mode === 'shift') {
+    process.stdout.write(
+      `NightShift AI Shift Finished (runId=${result.runId}, status=${result.status}, reason=${result.stopReason || 'none'}, cycles=${result.snapshot.cyclesCompleted}, reachedTarget=${result.snapshot.reachedTargetDuration}, elapsedMs=${result.snapshot.cumulativeElapsedMs})\n`
+    );
   } else {
     process.stdout.write(
       `NightShift AI Live Shift Complete (runId=${result.shiftResult.runId}, outcomes=${result.shiftResult.outcomes.length}, skipped=${result.shiftResult.skippedTasks.length}, report=${result.reportPath || 'none'})\n`
@@ -1004,5 +1118,6 @@ module.exports = {
   checkReservedTargets,
   runPreflight,
   runLiveShift,
+  runShiftMode,
   main
 };

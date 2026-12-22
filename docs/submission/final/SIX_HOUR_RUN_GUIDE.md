@@ -1,50 +1,61 @@
 # NightShift AI — Six-Hour Unattended Run Guide
 
-> **Current status:** `NOT RUN` — Do **not** launch until all prerequisites below pass and the user explicitly authorizes live execution. Never fabricate timestamps, replay logs, or count idle/mock runs as a verified autonomous run.
+> **Current status:** `IMPLEMENTED, NOT STARTED` — Do **not** launch until Windows AC power settings are adjusted with user approval and you explicitly authorize starting the shift. Never fabricate timestamps, replay logs, or count idle/mock runs as a verified six-hour autonomous run.
 
 ## 1. Prerequisites
 
-1. **Active Omega live provider quota:** Verify `node index.js --preflight --probe-omega --json` reports `omega_provider: PASS` (currently `BLOCKED` by `HTTP 402` on `https://freemodel.in` until Jan 17, 09:52 UTC unless an authorized credential is supplied).
-2. **All 10/10 preflight checks ready:** Valid `.env` (`SONARQUBE_URL`, `SONARQUBE_TOKEN`, `SONARQUBE_PROJECT_KEY`, `SONARQUBE_ORGANIZATION`, `SONARQUBE_BRANCH=main`, `SONARQUBE_API_MODE=modern`), `tirion_cli: PASS`, `sonarqube_client_compat: PASS`.
-3. **Approved workspace & branch:** Dedicated branch/worktree (never run unattended against an unbacked-up production repo).
-4. **Windows power settings:** Current machine has 15-min idle sleep / 3-hour hibernate. Disable sleep/hibernate (plugged into AC power) for the duration of the ≥ 6-hour run.
-5. **Separate explicit authorization:** Decide whether the two reserved `javascript:S8786` files are authorized as targets (they are blocked unless `--allow-reserved-targets` is explicitly authorized).
+1. **Preflight passes (`10/10 PASS`):**
+   ```powershell
+   node index.js --preflight --probe-omega --json
+   ```
+   Verified state: `OMEGA_PROVIDER=google` (`gemini-3.5-flash-lite`), `SONARQUBE_URL=https://sonarcloud.io`, `Quality Gate: OK`, `Tirion: github-copilot / gpt-4.1`.
+2. **Windows AC power settings:** Current machine has `STANDBYIDLE` AC = `15 min` and `HIBERNATEIDLE` AC = `3 hours`. With explicit approval, disable sleep/hibernate while plugged into AC before starting a 6-hour run:
+   ```powershell
+   powercfg /change standby-timeout-ac 0
+   powercfg /change hibernate-timeout-ac 0
+   ```
+   Restore them afterward (`15` / `180`).
+3. **Reserved issue protection:** The only two open SonarCloud findings (`AaKXmYuJWTaYTaJU8F4t`, `AaKXmYvoWTaYTaJU8F4u`, rule `javascript:S8786`) are reserved and protected. `--shift` **always** excludes them and refuses `--allow-reserved-targets`.
 
-## 2. Launch Instructions
+## 2. How to Start the Six-Hour Run
 
-Once authorized, record the real start timestamp and run bounded scheduled cycles (each cycle processes at most 1 issue safely, saving checkpoints and logs continuously):
+Implemented in `src/workflow/six-hour-runner.js` and invoked via `index.js --shift`:
 
 ```powershell
 Set-Location 'C:\Users\ANOKHI\Desktop\night-shift-ai'
-$start = (Get-Date).ToUniversalTime().ToString('o')
-Write-Host "Shift start UTC: $start"
 
-# Example single-cycle live command (add --allow-reserved-targets ONLY if explicitly authorized):
-node index.js --live --max-issues 1
+# Default: 6 hours (21600000 ms), 15-min polling interval, 1-min heartbeat,
+# read-only SonarCloud + live Omega Scout, NO repo edits, NO --allow-reserved-targets.
+# Add --isolated-tirion to also run one bounded Tirion probe per cycle in a disposable %TEMP% directory.
+node index.js --shift --isolated-tirion
 ```
 
-For ≥ 6 real hours of unattended operation, run the authorized cycle loop (e.g., polling every 15 minutes for 24+ cycles, halting on fatal auth/quota errors, preserving `runs/` across every cycle — never auto-retrying `tirion_failed` or `in_progress` tasks).
+Supported options:
+- `--hours <n>` / `--duration-ms <ms>` (default: `6h` / `21600000 ms`)
+- `--interval-ms <ms>` (default: `15 min` / `900000 ms`)
+- `--heartbeat-ms <ms>` (default: `1 min` / `60000 ms`)
+- `--max-cycles <n>` (optional cap for short verification runs)
+- `--max-retries <n>` (default: `2`, exponential backoff for transient errors only)
+- `--isolated-tirion` (runs harmless Tirion sandbox checks in disposable `%TEMP%` directories; explicitly tagged `origin: "isolated_maintenance_probe"`, `fixesSonarIssue: false`)
 
-## 3. Monitoring & Stop / Restart
+## 3. Safe Live Task Strategy
 
-- **Monitor:** Inspect tail of `runs/coordinator.jsonl` and `runs/task-state.json` (never print `.env`).
-- **Safe stop:** Send `Ctrl+C` (or `Stop-Process -Id <PID> -Force` for a pull-the-plug test). Confirm `runs/.nightshift-runner.lock` is removed after graceful exit (if force-killed mid-run, inspect PID first before manually removing a confirmed-dead lockfile).
-- **Safe restart:** Re-run the same command pointing at the same `runs/` directory. Completed tasks are skipped; interrupted `in_progress` tasks log `coordinator.recovered` and are **not** auto-rerun by Tirion without `authorizeTaskRetry()`.
+- **Real SonarCloud inspection:** Every cycle fetches project issues and Quality Gate status read-only through `sonarqube-cloud-adapter.js` + `runSonarScout()` (Gemini + Omega).
+- **Zero fake Sonar fixes:** Reserved `javascript:S8786` issues are never targeted, suppressed, resolved, or modified.
+- **Isolated Tirion probes (`--isolated-tirion`):** Executed inside a fresh `os.tmpdir()/nightshift-isolated-*` workspace, verified by file output, logged honestly with `fixesSonarIssue: false`, and deleted in `finally`.
+- **Fail-closed Quality Gate:** No fresh Quality Gate verification is claimed unless a genuinely newer SonarCloud analysis exists. The runner never pushes, commits, or merges code.
 
-## 4. Expected Evidence Locations
+## 4. Monitoring, Shutdown & Recovery
 
-- `runs/coordinator.jsonl` — shift start/recovery/scout/orchestrator/task/finish events with UTC ISO `ts`
-- `runs/tirion-worker.jsonl` — Tirion invocation metadata, exit codes, durations (secrets redacted)
-- `runs/verification.jsonl` — test command exit codes, SHA-256 workspace digests, SonarCloud freshness/QG/`FIXED` checks
-- `runs/task-state.json` — authoritative durable state (`completed[]`, `active{}`)
-- `runs/scout-checkpoint.json` & `runs/coordinator-checkpoint.json` — atomic checkpoints
-- `runs/morning-report.md` — generated via `src/reports/morning-report.js`
+- **Monitor:** Tail `runs/six-hour-shift.jsonl` and inspect `runs/six-hour-checkpoint.json` / `runs/task-state.json`.
+- **Graceful stop:** Press `Ctrl+C` (`SIGINT`) or send `SIGTERM`. The runner logs `shift.shutdown_requested`, saves the atomic checkpoint, logs `shift.finished`, and removes `runs/.nightshift-six-hour.lock`.
+- **Unexpected exit / restart recovery:** Re-run `node index.js --shift --isolated-tirion` pointing at the same `runs/` directory. It detects the prior checkpoint, emits `shift.recovered`, resumes `cumulativeElapsedMs` and cycle numbering, skips any task IDs already recorded in `task-state.json`'s `completed[]`, and never claims six hours until `cumulativeElapsedMs >= targetDurationMs`.
+- **Fatal stops (no retry loop):** Auth (`401`/`403`), billing (`402`), rate-limit (`429`), and safety violations stop immediately and persist `stopped_fatal`.
 
-## 5. Failure Handling & Completion Verification
+## 5. Evidence Files Produced Under `runs/`
 
-- `HTTP 402` / `RATE_LIMITED` (`429`) / `AUTH_ERROR` (`401`): stop immediately, log failure honestly, do not loop-retry.
-- `tirion_failed` / `tests_failed` / `sonar_verification_inconclusive`: leave recorded for human review; never mark `completed`.
-- **Completion check:** Verify `(lastTs - firstTs) >= 6 hours` directly from real `runs/*.jsonl` entries, then generate/verify `runs/morning-report.md`:
-  ```powershell
-  node -e "const { writeMorningReport } = require('./src/reports/morning-report'); const r = writeMorningReport({ runsDir: './runs' }); console.log(r.targetPath, r.data.elapsedFormatted, r.data.counts);"
-  ```
+- `runs/six-hour-shift.jsonl` — timestamped events (`shift.started`, `shift.recovered`, `shift.heartbeat`, `shift.scout_completed`, `shift.isolated_tirion_*`, `shift.task_skipped_duplicate`, `shift.fatal_stop`, `shift.finished`)
+- `runs/six-hour-checkpoint.json` — atomic checkpoint with `originalStartedAt`, `sessionStartedAt`, `sessionElapsedMs`, `cumulativeElapsedMs`, `reachedTargetDuration`, `cyclesCompleted`, `lastScoutTraceId`, `lastQualityGateStatus`
+- `runs/task-state.json` — authoritative `completed[]` and `active{}` records
+- `runs/.nightshift-six-hour.lock` — PID-owned single-flight lock (removed on exit)
+- `runs/morning-report.md` — generated automatically at shift finish
